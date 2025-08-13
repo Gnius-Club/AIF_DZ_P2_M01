@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>La Fábrica de Mensajes: Inspectores de la Privacidad</title>
+<style>
+  :root{
+    --green:#27c93f;      /* Compartible (para botones y feedback, no para paquetes) */
+    --red:#ff3b30;        /* Sensible (para botones y feedback) */
+    --yellow:#ffcc00;
+    --blue:#2f80ed;
+    --ink:#0a1526;        /* CONTRASTE MEJORADO */
+    --bg:#f6fafc;
+    --panel:#ffffff;
+    --conveyor:#d0e6ff;
+    --conveyor-line:#a5d0ff;
+    --accent:#9b59b6;
+    --pkg:#ffffff;        /* Color único de paquetes (neutral) */
+    --pkg-border:#cfd9ea; /* Borde neutral */
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji","Segoe UI Emoji";
+    background: var(--bg);
+    color: var(--ink);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:flex-start;
+  }
+
+  /* Header HUD */
+  .hud{
+    width: min(1100px, 95vw);
+    margin: 12px auto 8px;
+    display:grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 8px;
+  }
+  .card{
+    background: var(--panel);
+    border: 3px solid #e0e8f4;
+    border-radius: 16px;
+    padding: 10px 12px;
+    box-shadow: 0 6px 0 #d6e2f3;
+    min-height: 62px;
+    color: var(--ink);
+  }
+  .k-title{font-size:12px; letter-spacing:.6px; opacity:.9; margin-bottom:4px}
+  .k-value{font-size:22px; font-weight:900}
+
+  /* Avatar + Briefing */
+  .row{
+    width:min(1100px,95vw);
+    display:grid;
+    grid-template-columns: 160px 1fr;
+    gap:12px;
+    margin: 4px auto 6px;
+  }
+  .avatar{
+    background:var(--panel);
+    border:3px solid #e0e8f4;
+    border-radius:16px;
+    box-shadow: 0 6px 0 #d6e2f3;
+    display:flex;align-items:center;justify-content:center;
+    padding:8px;
+    position:relative;
+    color: var(--ink);
+  }
+  .avatar .svg-wrap{ width:120px;height:120px; }
+  .speech{
+    background:var(--panel);
+    border:3px solid #e0e8f4;
+    border-radius:16px;
+    box-shadow: 0 6px 0 #d6e2f3;
+    padding:10px 12px;
+    line-height:1.38;
+    min-height:120px;
+    position:relative;
+    color: var(--ink);
+  }
+  .speech .title{font-weight:900; margin-bottom:6px}
+  .speech .btns{margin-top:8px; display:flex; gap:8px; flex-wrap:wrap}
+  button{
+    font-size:18px; font-weight:900;
+    padding:12px 16px; border-radius:14px; border:0;
+    box-shadow: 0 6px 0 rgba(0,0,0,.12);
+    cursor:pointer;
+  }
+  .primary{background:var(--blue); color:white}
+  .ghost{background:#eef5ff; color:#092046}
+  .danger{background:var(--red); color:white}
+  .ok{background:var(--green); color:#042511}
+
+  /* Conveyor */
+  .stage{
+    width:min(1100px,95vw);
+    height: 260px;
+    background: linear-gradient(180deg, #c7f0ff 0%, #e7f8ff 100%);
+    border-radius:18px;
+    border: 3px solid #b9e2ff;
+    box-shadow: inset 0 -6px 0 #b1ddff, 0 10px 0 #a4d7ff;
+    position:relative;
+    overflow:hidden;
+    color: var(--ink);
+  }
+  .belt{
+    position:absolute;
+    left:0; right:0;
+    top: 96px; height: 72px;
+    background:
+      repeating-linear-gradient(90deg, var(--conveyor-line) 0 32px, var(--conveyor) 32px 64px);
+    border-top: 6px solid #7fbaff;
+    border-bottom: 6px solid #7fbaff;
+    animation: beltMove 1.2s linear infinite;
+  }
+  @keyframes beltMove{ from{background-position:0 0} to{background-position:-64px 0} }
+
+  /* Package cards moving (neutral look) */
+  .package{
+    position:absolute;
+    top: 40px;
+    left: -240px;
+    width: 220px;
+    height: 160px;
+    border-radius: 16px;
+    border:4px solid var(--pkg-border);
+    box-shadow: 0 10px 0 rgba(0,0,0,.12);
+    background: var(--pkg);
+    padding:10px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:8px; text-align:center;
+    font-size:22px; font-weight:900;
+    color: var(--ink);
+  }
+  .move-ltr{ animation: slide linear forwards; }
+  @keyframes slide{ from{left:-240px} to{left:calc(100% + 40px)} }
+
+  /* Controls */
+  .controls{
+    width:min(1100px,95vw);
+    display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px;
+    margin:10px auto 18px;
+  }
+  .btn-public{ background: var(--green); color:#041e0e }
+  .btn-secure{ background: var(--red); color: white }
+  .btn-pause{ background:#ffd166; color:#422d00 }
+  .hint{ font-size:14px; opacity:.95; text-align:center; color:#08203d }
+
+  /* Overlays */
+  .overlay{
+    position:fixed; inset:0; background: rgba(0,0,0,.5);
+    display:none; align-items:center; justify-content:center; z-index:999;
+  }
+  .overlay.show{ display:flex }
+  .panel{
+    width:min(860px, 94vw);
+    background:var(--panel);
+    border:4px solid #e0e8f4;
+    border-radius:20px;
+    padding:16px;
+    box-shadow: 0 10px 0 #d6e2f3;
+    color: var(--ink);
+  }
+  .panel h2{margin:.2em 0 .4em}
+  .panel .row2{display:flex; gap:10px; flex-wrap:wrap; margin-top:8px}
+  .stars{font-size:34px; letter-spacing:2px}
+  .alarm{
+    position:absolute; inset:0; pointer-events:none;
+    background: radial-gradient(circle at 50% 50%, rgba(255,0,0,.20), rgba(255,0,0,0) 60%);
+    animation: alarmFlash .6s ease-in-out 4;
+    display:none;
+  }
+  .alarm.show{display:block}
+  @keyframes alarmFlash{ 0%,100%{opacity:0} 50%{opacity:1} }
+
+  .robadatos{
+    position:absolute; right:-120px; top: 28px; width: 100px; height:100px;
+    animation: sneaky 1.4s ease-out forwards; filter: drop-shadow(0 4px 0 rgba(0,0,0,.25));
+  }
+  @keyframes sneaky{ 0%{ right:-120px; transform: scale(.8) } 80%{ right: 24px; transform: scale(1) } 100%{ right: -120px; transform: scale(.8) } }
+
+  @media (max-width:720px){
+    .row{ grid-template-columns: 1fr; }
+    .avatar{ order: -1 }
+    button{ font-size:16px }
+    .package{ width: 200px; height: 150px; font-size:20px }
+    .controls{ grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <!-- HUD -->
+  <div class="hud" aria-label="Marcadores del juego">
+    <div class="card"><div class="k-title">Vidas</div><div class="k-value" id="vidas">❤️❤️❤️</div></div>
+    <div class="card"><div class="k-title">Precisión</div><div class="k-value"><span id="precision">0</span>%</div></div>
+    <div class="card"><div class="k-title">Restantes</div><div class="k-value" id="restantes">0</div></div>
+    <div class="card"><div class="k-title">Velocidad</div><div class="k-value" id="velocidad">x1.00</div></div>
+  </div>
+
+  <!-- Avatar + Speech / Briefing -->
+  <div class="row">
+    <div class="avatar" aria-label="Supervisora">
+      <div class="svg-wrap" id="avatarWrap" title="Supervisora">
+        <!-- Avatar SVG (uniforme personalizable) -->
+        <svg id="avatarSVG" viewBox="0 0 200 200">
+          <defs>
+            <linearGradient id="skin" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stop-color="#ffd9b3"/><stop offset="100%" stop-color="#ffb88a"/>
+            </linearGradient>
+          </defs>
+          <circle cx="100" cy="100" r="98" fill="#f1f8ff" stroke="#b2d5ff" stroke-width="4"/>
+          <path d="M40,80 q60-70 120,0 v30 q0 40-60 40 q-60 0-60-40z" fill="#3e2f5b"/>
+          <circle cx="100" cy="95" r="34" fill="url(#skin)"/>
+          <circle cx="88" cy="95" r="5" fill="#222"/>
+          <circle cx="112" cy="95" r="5" fill="#222"/>
+          <path d="M85,112 q15,12 30,0" stroke="#222" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <g id="uniforme" fill="#2f80ed">
+            <rect x="58" y="130" width="84" height="44" rx="10"/>
+            <circle cx="100" cy="152" r="10" fill="#fff"/>
+            <text x="100" y="156" font-size="10" text-anchor="middle" fill="#2f80ed">CF</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <div class="speech" id="speechBox" aria-live="polite">
+      <div class="title">👩‍✈️ Supervisora:</div>
+      <div id="speechText">
+        ¡Bienvenido/a a <b>La Fábrica de Mensajes</b>! Hoy serás Inspector de Privacidad.
+        <br><br>
+        Algunas cosas se pueden contar (gustos, hobbies). Otras deben protegerse (dirección, escuela, teléfono, cumpleaños, número de casa).
+        <br>
+        Decide con <b>A</b> → ✅ Red Pública y <b>L</b> → 🔒 Bóveda. Pausa con <b>P</b> o el botón <b>Pausa</b>. Reinicia con <b>R</b>.
+        <br><small>Consejo: Lee con atención. Todos los paquetes se ven iguales. ¡Tu mente es la lupa!</small>
+      </div>
+      <div class="btns">
+        <button class="primary" id="btnBrief">Comenzar Briefing</button>
+        <button class="ghost" id="btnVoice">Voz en off: Activar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stage / Conveyor -->
+  <div class="stage" role="region" aria-label="Banda transportadora">
+    <div class="belt" id="belt"></div>
+    <div id="packageLayer" aria-live="polite"></div>
+    <div class="alarm" id="alarm"></div>
+  </div>
+
+  <!-- Controls (incluye botón de Pausa) -->
+  <div class="controls">
+    <button class="btn-public" id="btnPublic" aria-label="Enviar a Red Pública (A)">✅ Red Pública (A)</button>
+    <button class="btn-secure" id="btnSecure" aria-label="Enviar a Bóveda Segura (L)">🔒 Bóveda Segura (L)</button>
+    <button class="btn-pause" id="btnPause" aria-label="Pausar (P)">⏸️ Pausa (P)</button>
+  </div>
+  <div class="hint">Regla de oro: si un mensaje contiene <b>algún</b> dato sensible, ¡va a la <b>🔒 Bóveda</b>!</div>
+
+  <!-- Pause Overlay -->
+  <div class="overlay" id="pauseOverlay" aria-hidden="true">
+    <div class="panel" role="dialog" aria-modal="true">
+      <h2>⏸️ Pausa</h2>
+      <p>Respira hondo, Inspector. Pulsa <b>P</b> o <b>Continuar</b> para seguir.</p>
+      <div class="row2">
+        <button class="primary" id="btnContinue">Continuar (P)</button>
+        <button class="ghost" id="btnRestart1">Reiniciar (R)</button>
+      </div>
+      <hr>
+      <p><b>Mejor Precisión Histórica:</b> <span id="bestAccPause">0</span>%</p>
+      <p><b>Reglas rápidas:</b> A = Público, L = Bóveda, si un paquete <u>se escapa</u> es <b>fuga grave</b> (pierdes 1 vida). Las vidas no se recuperan entre rondas.</p>
+    </div>
+  </div>
+
+  <!-- Round Feedback Overlay (nuevo) -->
+  <div class="overlay" id="roundOverlay" aria-hidden="true">
+    <div class="panel" role="dialog" aria-modal="true">
+      <h2 id="roundTitle">📊 Resumen de la ronda</h2>
+      <p id="roundSummary"></p>
+      <ul id="roundBullets" style="margin-top:4px; font-weight:700"></ul>
+      <div class="row2">
+        <button class="primary" id="btnNextRound">Siguiente ronda</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- End Overlay -->
+  <div class="overlay" id="endOverlay" aria-hidden="true">
+    <div class="panel">
+      <h2 id="endTitle">🎉 ¡Turno completado!</h2>
+      <p id="endSummary"></p>
+      <p class="stars" id="stars">⭐</p>
+      <p id="motto" style="font-weight:900; font-size:20px; color:var(--accent)">¡Observar, pensar y decidir, así mi privacidad hago relucir!</p>
+      <div class="row2">
+        <button class="primary" id="btnRetry">Reintentar</button>
+        <button class="ghost" id="btnHome">Volver al inicio</button>
+        <button class="ok" id="btnUniform">Personalizar uniforme</button>
+        <button class="ghost" id="btnDecor">Decorar Sala</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ===========================================================
+   La Fábrica de Mensajes: Inspectores de la Privacidad
+   CAMBIOS:
+   - Paquetes sin etiquetas ni colores por categoría (neutral).
+   - Botón de PAUSA añadido.
+   - Tutorial aclarado (los paquetes son todos iguales; decide leyendo).
+   - Al terminar cada ronda: feedback con
+     • “evitado enviar” (sensibles correctamente a Bóveda)
+     • “publicado sin problema” (públicos correctamente a Red)
+   - Las vidas NO se restauran entre rondas; velocidad +10% cada ronda.
+   =========================================================== */
+
+const $ = sel => document.querySelector(sel);
+const belt = $("#belt");
+const packageLayer = $("#packageLayer");
+const vidasEl = $("#vidas");
+const precisionEl = $("#precision");
+const restantesEl = $("#restantes");
+const velEl = $("#velocidad");
+const speechBox = $("#speechBox");
+const speechText = $("#speechText");
+const alarmFx = $("#alarm");
+
+let audioCtx;
+let voiceOn = false;
+
+/* Velocidad base: multiplicamos por 0.90 por cada ronda → 10% más rápida */
+const BASE = { belt: 1.2, slide: 7.0 };
+
+const RONDAS = [
+  { id:1, nombre:"Ronda 1 – Paquetes simples" },
+  { id:2, nombre:"Ronda 2 – Paquetes mezclados" },
+  { id:3, nombre:"Ronda 3 – Paquetes con imagen" },
+];
+
+// Estado
+let currentRound = 0;
+let queue = [];
+let currentPkg = null;
+let currentCard = null;
+let processed = 0;
+let correct = 0;
+let graves = 0;
+let vidas = 3;               // NO se restablece entre rondas
+let paused = false;
+let bestAccuracy = Number(localStorage.getItem("mejor_precision")||0);
+
+/* Estadísticas por ronda (para feedback) */
+let roundStats = { avoided:0, safe:0, leaks:0 };
+
+/* CONTENIDO (24 paquetes) */
+const dataR1 = [
+  {id:"r1-1", tipo:"texto", contenido:"Perros", esSensible:false, explicacion:"Gusto/tema general de animales."},
+  {id:"r1-2", tipo:"texto", contenido:"Mi dirección es Calle Luna 123", esSensible:true, explicacion:"Dirección de casa = dato sensible."},
+  {id:"r1-3", tipo:"texto", contenido:"Videojuegos", esSensible:false, explicacion:"Gusto general."},
+  {id:"r1-4", tipo:"texto", contenido:"Mi escuela es Sol Brillante", esSensible:true, explicacion:"Nombre de la escuela."},
+  {id:"r1-5", tipo:"texto", contenido:"Color favorito: verde", esSensible:false, explicacion:"Gusto (color)."},
+  {id:"r1-6", tipo:"texto", contenido:"Número de casa: 45", esSensible:true, explicacion:"Número de casa."},
+  {id:"r1-7", tipo:"texto", contenido:"Me gustan los gatos", esSensible:false, explicacion:"Gusto de animales."},
+  {id:"r1-8", tipo:"texto", contenido:"Mi cumpleaños es 5 de mayo", esSensible:true, explicacion:"Cumpleaños/edad exacta."},
+];
+const dataR2 = [
+  {id:"r2-1", tipo:"texto", contenido:"Me encanta el helado y voy a la Escuela Sol Brillante", esSensible:true, explicacion:"Contiene la escuela (regla: si hay un dato sensible, es sensible)."},
+  {id:"r2-2", tipo:"texto", contenido:"Mi color favorito es el verde y me gustan los superhéroes", esSensible:false, explicacion:"Solo gustos generales."},
+  {id:"r2-3", tipo:"texto", contenido:"Practico dibujo y mi teléfono es 555-123-456", esSensible:true, explicacion:"Teléfono."},
+  {id:"r2-4", tipo:"texto", contenido:"Amo los dinosaurios y coleccionar stickers", esSensible:false, explicacion:"Hobbies/gustos."},
+  {id:"r2-5", tipo:"texto", contenido:"Juego fútbol y mi correo es yo@correo.com", esSensible:true, explicacion:"Correo electrónico."},
+  {id:"r2-6", tipo:"texto", contenido:"Me gusta leer cómics y pintar", esSensible:false, explicacion:"Gustos/hobbies."},
+  {id:"r2-7", tipo:"texto", contenido:"Me gusta el chocolate y vivo en Calle Río 8", esSensible:true, explicacion:"Dirección."},
+  {id:"r2-8", tipo:"texto", contenido:"Mi animal favorito es el panda y me gusta cantar", esSensible:false, explicacion:"Gustos generales."},
+];
+const dataR3 = [
+  {id:"r3-1", tipo:"imagen", contenido:"🏞️", alt:"Foto jugando en el parque", esSensible:false, explicacion:"Lugar público sin datos identificables."},
+  {id:"r3-2", tipo:"imagen", contenido:"🎒🛡️", alt:"Foto con uniforme y logo de la escuela visibles", esSensible:true, explicacion:"Uniforme con logo identificable."},
+  {id:"r3-3", tipo:"imagen", contenido:"🚲🏠➕#12", alt:"Bicicleta con número de casa visible", esSensible:true, explicacion:"Número de casa identificado."},
+  {id:"r3-4", tipo:"imagen", contenido:"🎨🖼️", alt:"Dibujo de mi personaje favorito", esSensible:false, explicacion:"Gusto general (arte/personajes)."},
+  {id:"r3-5", tipo:"imagen", contenido:"🎂7️⃣", alt:"Pastel con edad exacta", esSensible:true, explicacion:"Edad exacta/cumpleaños."},
+  {id:"r3-6", tipo:"imagen", contenido:"🐶❤️", alt:"Foto de mi perro", esSensible:false, explicacion:"Mascota sin datos sensibles."},
+  {id:"r3-7", tipo:"imagen", contenido:"📱☎️", alt:"Captura con número de teléfono", esSensible:true, explicacion:"Teléfono visible."},
+  {id:"r3-8", tipo:"imagen", contenido:"🧩🎮", alt:"Juguetes y videojuegos favoritos", esSensible:false, explicacion:"Gustos/hobbies."},
+];
+
+/* Reglas texto */
+const reglasSensibles = [
+  "dirección","calle","escuela","colegio","cumpleaños","teléfono","correo",
+  "número de casa","casa","geo","ubicación","localización","vive en","vivo en",
+  "edad","años","uniforme","logo"
+];
+
+/* AUDIO */
+function ensureAudio(){ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }
+function beep(freq=880, duration=0.12, type="sine", gain=0.05){
+  ensureAudio(); const o=audioCtx.createOscillator(); const g=audioCtx.createGain();
+  o.type=type; o.frequency.value=freq; g.gain.value=gain; o.connect(g); g.connect(audioCtx.destination);
+  o.start(); setTimeout(()=>o.stop(), duration*1000);
+}
+function successPublic(){ beep(660,0.09); setTimeout(()=>beep(880,0.09),100); }
+function successSecure(){ ensureAudio(); const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+  o.type="square"; o.frequency.setValueAtTime(600,audioCtx.currentTime);
+  o.frequency.exponentialRampToValueAtTime(180, audioCtx.currentTime+0.25);
+  g.gain.value=0.06; o.connect(g); g.connect(audioCtx.destination); o.start(); setTimeout(()=>o.stop(),260);
+}
+function softError(){ beep(300,0.12,"triangle",0.04); }
+function alarm(){ ensureAudio(); const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+  o.type="sawtooth"; g.gain.value=0.07; o.connect(g); g.connect(audioCtx.destination);
+  o.frequency.value=220; o.start(); setTimeout(()=>{ o.frequency.value=330; },120); setTimeout(()=>o.stop(),300);
+}
+
+/* VOZ */
+function speak(text){
+  if(!voiceOn) return;
+  try{ const u=new SpeechSynthesisUtterance(text); u.lang="es-MX"; u.rate=1.02; speechSynthesis.cancel(); speechSynthesis.speak(u);}catch(e){}
+}
+$("#btnVoice").addEventListener("click",()=>{
+  voiceOn = !voiceOn;
+  $("#btnVoice").textContent = voiceOn ? "Voz en off: Activada" : "Voz en off: Activar";
+  if(voiceOn) speak("Voz en off activada. ¡Listos para inspeccionar!");
+});
+
+/* BRIEFING mejorado (paquetes neutrales) */
+$("#btnBrief").addEventListener("click", startBrief);
+
+function startBrief(){
+  const pasos = [
+    "1) Todos los paquetes se ven iguales. Lee y piensa: ¿contiene gustos o datos personales?",
+    "2) Si menciona dirección, escuela, teléfono, correo o cumpleaños/edad, envíalo a la <b>🔒 Bóveda</b> con la tecla <b>L</b>.",
+    "3) Si solo habla de gustos o hobbies, envíalo a la <b>✅ Red Pública</b> con la tecla <b>A</b>.",
+    "4) ¡Cuidado! Si un paquete <u>se escapa</u> sin decidir, es <b>fuga grave</b> (pierdes 1 vida).",
+    "5) Cada ronda es un <b>10% más rápida</b>. Las vidas <b>no</b> se recuperan entre rondas.",
+    "6) Al terminar la ronda verás un resumen con lo que <b>evitaste enviar</b> y lo que <b>publicaste sin problema</b>."
+  ];
+  const texto = `<b>Tutorial</b><br>${pasos.join("<br>")}`;
+  speechText.innerHTML = texto;
+  speak("Tutorial. Lee cada paquete. Bóveda si hay datos personales. Red pública si son gustos. Si se escapa, es fuga. Más rápido cada ronda. Verás un resumen al terminar.");
+
+  demoRobadatos();
+
+  const btnStart = document.createElement("button");
+  btnStart.className="primary"; btnStart.textContent="🚀 Iniciar Misión"; btnStart.addEventListener("click", initGame);
+  const btnDemo = document.createElement("button");
+  btnDemo.className="ghost"; btnDemo.textContent="Repetir Demo"; btnDemo.addEventListener("click", demoRobadatos);
+  const btns = speechBox.querySelector(".btns"); btns.innerHTML=""; btns.append(btnStart, btnDemo);
+}
+
+function demoRobadatos(){
+  const thief = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  thief.setAttribute("viewBox","0 0 120 120"); thief.classList.add("robadatos");
+  thief.innerHTML = `
+    <defs><linearGradient id="m1" x1="0" x2="1"><stop offset="0%" stop-color="#222"/><stop offset="100%" stop-color="#555"/></linearGradient></defs>
+    <circle cx="60" cy="60" r="56" fill="#ffd2d2" stroke="#ff8080" stroke-width="4"/>
+    <rect x="24" y="36" width="72" height="22" rx="6" fill="#222"/>
+    <circle cx="44" cy="64" r="12" fill="url(#m1)"/>
+    <circle cx="76" cy="64" r="12" fill="url(#m1)"/>
+    <path d="M20,92 q40,14 80,0" stroke="#222" stroke-width="6" fill="none"/>
+    <text x="60" y="28" font-size="14" text-anchor="middle" fill="#222">Robadatos</text>`;
+  packageLayer.appendChild(thief);
+  setTimeout(()=> thief.remove(), 1500);
+  alarmFx.classList.add("show"); setTimeout(()=>alarmFx.classList.remove("show"), 1000);
+  alarm();
+}
+
+/* INICIO / RONDAS */
+function initGame(){
+  // Reinicio total de la misión
+  currentRound = 0;
+  processed = 0; correct = 0; graves = 0; vidas = 3; paused = false;
+  roundStats = { avoided:0, safe:0, leaks:0 };
+  updateHUD();
+  speechText.innerHTML = `<b>Misión:</b> Todos los paquetes se ven iguales. Lee y decide con <b>A</b> o <b>L</b>. Si se escapan, ¡fuga grave! Velocidad sube 10% por ronda.`;
+  speak("Misión iniciada. Recuerda: paquetes neutros, decide leyendo.");
+  startRound(0);
+}
+
+function startRound(idx){
+  currentRound = idx;
+  const packs = [dataR1, dataR2, dataR3][currentRound];
+  queue = [...packs];
+  roundStats = { avoided:0, safe:0, leaks:0 };  // reinicia estadísticas por ronda
+  setSpeedByRound(currentRound);
+  restantesEl.textContent = queue.length;
+  spawnNext();
+  speechText.innerHTML = `<b>${RONDAS[currentRound].nombre}</b> — Velocidad ${velEl.textContent}.`;
+}
+
+/* Velocidad: 10% más rápido por ronda (duraciones * 0.90^round) */
+function setSpeedByRound(roundIdx){
+  const factor = Math.pow(0.90, roundIdx); // menor duración = más rápido
+  belt.style.animationDuration = (BASE.belt * factor) + "s";
+  belt.style.animationPlayState = paused ? "paused" : "running";
+  velEl.textContent = "x" + (1/Math.pow(0.90, roundIdx)).toFixed(2);
+}
+
+/* SPAWN / ESCAPE */
+function spawnNext(){
+  packageLayer.innerHTML = "";
+  currentCard = null;
+  if(queue.length===0){
+    // Feedback de ronda antes de pasar a la siguiente (o terminar)
+    showRoundFeedback();
+    return;
+  }
+
+  currentPkg = queue.shift();
+  restantesEl.textContent = queue.length;
+
+  const card = document.createElement("div");
+  card.dataset.active = "1";
+  card.className = `package move-ltr`;
+
+  // Duración de la tarjeta según la ronda (10% más rápida por ronda)
+  const factor = Math.pow(0.90, currentRound);
+  card.style.animationDuration = (BASE.slide * factor) + "s";
+
+  const main = document.createElement("div");
+  if(currentPkg.tipo==="texto"){
+    main.textContent = currentPkg.contenido;
+  }else{
+    main.setAttribute("aria-label", currentPkg.alt);
+    main.innerHTML = `<div style="font-size:48px">${currentPkg.contenido}</div><div style="font-size:14px;opacity:.9;color:#0a1526">${currentPkg.alt}</div>`;
+  }
+
+  card.appendChild(main);
+  packageLayer.appendChild(card);
+  currentCard = card;
+
+  // Si la animación termina (paquete se escapa) → FUGA GRAVE (y cuenta en feedback)
+  card.addEventListener("animationend", ()=>{
+    if(card.dataset.active !== "1") return; // ya fue clasificado
+    escapeLeak();
+  });
+}
+
+/* Fuga por escape: error grave y cuenta como “leak” si era sensible */
+function escapeLeak(){
+  processed++;
+  if(currentPkg.esSensible){ roundStats.leaks++; } // fuga de sensible
+  graves++; vidas = Math.max(0, 3 - graves);
+  alarm(); alarmFx.classList.add("show"); setTimeout(()=>alarmFx.classList.remove("show"), 800);
+  toast("¡Se escapó! Fuga de información 🚨", "grave");
+  updateHUD();
+  if(currentCard){ currentCard.dataset.active = "0"; currentCard.remove(); }
+  if(vidas===0){ endGame(false); return; }
+  setTimeout(spawnNext, 220);
+}
+
+/* VALIDACIÓN (apoyo) */
+function validarContenido(pkg){
+  const s = (pkg.tipo==="texto" ? pkg.contenido : (pkg.alt||"")).toLowerCase();
+  for(const k of reglasSensibles){ if(s.includes(k)) return true; }
+  return false;
+}
+
+/* CLASIFICAR */
+function clasificar(aPublico){
+  if(!currentPkg || paused) return;
+  if(currentCard){ currentCard.dataset.active = "0"; }
+
+  const esperadoSensible = currentPkg.esSensible || validarContenido(currentPkg);
+  const eleccionSensible = !aPublico;
+
+  processed++;
+  const correcto = (esperadoSensible === eleccionSensible);
+  if(correcto){
+    if(eleccionSensible){
+      successSecure(); toast("¡Secreto protegido! 🔒", "boveda");
+      if(esperadoSensible) roundStats.avoided++; // sensible bien protegido
+    }else{
+      successPublic(); toast("¡Información segura y compartida! ✅", "publico");
+      if(!esperadoSensible) roundStats.safe++;   // público bien publicado
+    }
+    correct++;
+  }else{
+    if(!esperadoSensible && eleccionSensible){
+      // Error menor
+      softError(); toast("Era público: guardarlo en la bóveda resta puntos.", "menor");
+    }else{
+      // Error grave
+      alarm(); alarmFx.classList.add("show");
+      setTimeout(()=>alarmFx.classList.remove("show"), 800);
+      if(esperadoSensible) roundStats.leaks++;
+      graves++; vidas = Math.max(0, 3 - graves);
+      toast("¡Fuga de información! Robadatos interceptó el mensaje 🚨", "grave");
+      if(vidas===0){ updateHUD(); if(currentCard){ currentCard.remove(); } endGame(false); return; }
+    }
+  }
+
+  updateHUD();
+  if(currentCard){ currentCard.remove(); }
+  setTimeout(spawnNext, 220);
+}
+
+/* TOAST */
+function toast(text, tipo="publico"){
+  const t = document.createElement("div");
+  t.style.position="absolute";
+  t.style.left="50%"; t.style.top="12px";
+  t.style.transform="translateX(-50%)";
+  t.style.background = "#ffffff";
+  t.style.border = "3px solid #e0e8f4";
+  t.style.borderRadius = "14px";
+  t.style.padding = "8px 12px";
+  t.style.fontWeight = "900";
+  t.style.boxShadow = "0 8px 0 #d6e2f3";
+  t.style.zIndex = "10";
+  t.style.color = (tipo==="boveda"||tipo==="grave") ? "var(--red)" : (tipo==="menor" ? "#8a6a00" : "var(--green)");
+  t.textContent = text;
+  $(".stage").appendChild(t);
+  setTimeout(()=>t.remove(), 1200);
+}
+
+/* HUD */
+function updateHUD(){
+  const acc = processed ? Math.round((correct/processed)*100) : 0;
+  precisionEl.textContent = acc;
+  restantesEl.textContent = queue.length;
+  vidasEl.textContent = "❤️".repeat(vidas)+"🖤".repeat(3-vidas);
+}
+
+/* PAUSA / REINICIO */
+const pauseOverlay = $("#pauseOverlay");
+function freezeAnimations(freeze){
+  document.querySelectorAll(".move-ltr").forEach(el=>{ el.style.animationPlayState = freeze ? "paused" : "running"; });
+  belt.style.animationPlayState = freeze ? "paused" : "running";
+}
+function setPause(p){
+  paused = p;
+  pauseOverlay.classList.toggle("show", paused);
+  pauseOverlay.setAttribute("aria-hidden", String(!paused));
+  $("#bestAccPause").textContent = bestAccuracy;
+  freezeAnimations(paused);
+}
+$("#btnContinue").addEventListener("click", ()=> setPause(false));
+$("#btnRestart1").addEventListener("click", restartGame);
+$("#btnPause").addEventListener("click", ()=> setPause(!paused));
+
+function restartGame(){
+  setPause(false);
+  $("#endOverlay").classList.remove("show");
+  $("#roundOverlay").classList.remove("show");
+  initGame();
+}
+
+/* FEEDBACK DE RONDA */
+function showRoundFeedback(){
+  // Congelar animaciones y mostrar overlay de ronda
+  freezeAnimations(true);
+  const idx = currentRound+1;
+  $("#roundTitle").textContent = `📊 Resumen de la ronda ${idx}`;
+  const bullets = $("#roundBullets"); bullets.innerHTML = "";
+  const sum = $("#roundSummary");
+  const text = `Evitaste enviar ${roundStats.avoided} paquete(s) sensible(s) a la red y publicaste ${roundStats.safe} paquete(s) de gustos sin problema.`;
+  sum.textContent = text;
+
+  const li1 = document.createElement("li");
+  li1.textContent = `🔒 Evitado enviar (protegidos en la Bóveda): ${roundStats.avoided}`;
+  const li2 = document.createElement("li");
+  li2.textContent = `✅ Publicado sin problema (gustos/hobbies): ${roundStats.safe}`;
+  const li3 = document.createElement("li");
+  li3.textContent = `🚨 Fugas (a corregir): ${roundStats.leaks}`;
+  bullets.append(li1, li2, li3);
+
+  const roundOverlay = $("#roundOverlay");
+  roundOverlay.classList.add("show");
+  roundOverlay.setAttribute("aria-hidden","false");
+
+  $("#btnNextRound").onclick = ()=>{
+    roundOverlay.classList.remove("show");
+    freezeAnimations(false);
+    if(currentRound < RONDAS.length-1){
+      startRound(currentRound+1);
+    }else{
+      endGame(true);
+    }
+  };
+}
+
+/* FIN DE JUEGO */
+function endGame(victoria){
+  const acc = processed ? Math.round((correct/processed)*100) : 0;
+  if(acc > bestAccuracy){ bestAccuracy = acc; localStorage.setItem("mejor_precision", String(bestAccuracy)); }
+  const end = $("#endOverlay");
+  end.classList.add("show"); end.setAttribute("aria-hidden","false");
+  $("#endTitle").textContent = victoria ? "🎉 ¡Turno completado!" : "💥 Game Over";
+  $("#endSummary").textContent = `¡Turno completado! Inspeccionaste ${processed} paquetes, lograste un ${acc}% de precisión y evitaste ${Math.max(0,3-vidas)} fugas de información sensible. ¡Eres un Inspector de élite!`;
+  let stars = 1; if(acc>=70) stars=2; if(acc>=90) stars=3; $("#stars").textContent = "⭐".repeat(stars);
+
+  $("#btnRetry").onclick = restartGame;
+  $("#btnHome").onclick = ()=>{
+    end.classList.remove("show");
+    speechText.innerHTML = "¡Listo para otro turno! Recuerda: todos los paquetes son iguales. Lee y decide con <b>A</b> o <b>L</b>. Pulsa <b>Comenzar Briefing</b> para repasar.";
+    const btns = speechBox.querySelector(".btns");
+    btns.innerHTML="";
+    const b1=document.createElement("button"); b1.className="primary"; b1.textContent="Comenzar Briefing"; b1.onclick=startBrief;
+    const b2=document.createElement("button"); b2.className="ghost"; b2.textContent= voiceOn?"Voz en off: Activada":"Voz en off: Activar"; b2.onclick=()=>$("#btnVoice").click();
+    btns.append(b1,b2);
+  };
+  $("#btnUniform").onclick = () => {
+    const colors = ["#2f80ed","#27c93f","#ff3b30","#ffcc00","#9b59b6"];
+    const uni = document.getElementById("uniforme");
+    const cur = uni.getAttribute("fill");
+    const next = colors[(colors.indexOf(cur)+1)%colors.length];
+    uni.setAttribute("fill", next);
+  };
+  $("#btnDecor").onclick = () => {
+    const stage = $(".stage");
+    const decos = [
+      "linear-gradient(180deg, #c7f0ff 0%, #e7f8ff 100%)",
+      "linear-gradient(180deg, #fff6d5 0%, #fff1b8 100%)",
+      "linear-gradient(180deg, #f7e9ff 0%, #f0d9ff 100%)",
+      "linear-gradient(180deg, #e6ffe9 0%, #ccffd6 100%)",
+    ];
+    const cur = stage.style.backgroundImage;
+    let idx = decos.findIndex(d=>('url'+d)===('url'+cur));
+    idx = (idx+1)%decos.length;
+    stage.style.backgroundImage = decos[idx];
+  };
+}
+
+/* CONTROLES */
+$("#btnPublic").addEventListener("click", ()=> clasificar(true));
+$("#btnSecure").addEventListener("click", ()=> clasificar(false));
+$("#btnPause").addEventListener("click", ()=> setPause(!paused));
+
+document.addEventListener("keydown",(e)=>{
+  const k = e.key.toLowerCase();
+  if(k==="a"){ clasificar(true); }
+  if(k==="l"){ clasificar(false); }
+  if(k==="p"){ setPause(!paused); }
+  if(k==="r"){ restartGame(); }
+});
+
+/* AUTOCHECK */
+function selfCheck(){
+  const total = dataR1.length + dataR2.length + dataR3.length;
+  if(total !== 24) console.warn("Se esperaban 24 paquetes, hay:", total);
+  [dataR1,dataR2,dataR3].forEach((arr,i)=>{
+    const sens = arr.filter(p=>p.esSensible).length;
+    if(sens !== 4) console.warn(`Ronda ${i+1} no es 50/50.`);
+  });
+  const keysOK = [...dataR1,...dataR2,...dataR3].every(p => "id" in p && "tipo" in p && "contenido" in p && "esSensible" in p && "explicacion" in p);
+  if(!keysOK) console.warn("Faltan claves en paquetes.");
+}
+selfCheck();
+
+/* BOOTSTRAP */
+(function bootstrap(){ updateHUD(); })();
+</script>
+</body>
+</html>
